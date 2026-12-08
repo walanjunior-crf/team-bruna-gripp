@@ -232,6 +232,18 @@ details summary::-webkit-details-marker{display:none}
 details summary::after{content:"";width:8px;height:8px;border:solid var(--muted);border-width:0 1.5px 1.5px 0;transform:rotate(45deg) translate(-2px,-2px)}
 details[open] summary::after{transform:rotate(-135deg) translate(-2px,-2px)}
 details>div{padding-top:8px}
+.macros{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--moment-line);padding-top:16px}
+.mrows{display:flex;flex-direction:column;gap:8px}
+.mrow{display:grid;grid-template-columns:88px minmax(0,1fr) 92px;gap:12px;align-items:center}
+.mrow .num{text-align:right}
+.mbar{height:6px;border-radius:3px;background:var(--track);overflow:hidden}
+.mbar i{display:block;height:100%;border-radius:3px;background:var(--marrom)}
+.kbig{font-family:var(--f-display);font-weight:500;font-size:2.5rem;line-height:1;color:var(--ink)}
+.kbig small{font-family:var(--f-body);font-size:1rem;color:var(--muted)}
+.mgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.mgrid>div{background:var(--raise);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.mgrid b{font-family:var(--f-display);font-weight:500;font-size:1.375rem;line-height:1.2}
+.mgrid small{font-size:.75rem;color:var(--muted);line-height:1.3}
 .goals{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:4px}
 
 /* abas */
@@ -492,7 +504,7 @@ window.SV_FOODS = {"source":"TACO 4ª edição (NEPA/Unicamp), valores por 100 g
    ============================================================ */
 (function(){
 "use strict";
-const APP_VERSION = "1.0.1";
+const APP_VERSION = "1.1.0";
 const DOW_SHORT = ["Dom","Seg","Ter","Qua","Qui","Sex","Sáb"];
 const DOW_LONG = ["domingo","segunda","terça","quarta","quinta","sexta","sábado"];
 const MESES = ["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
@@ -578,6 +590,39 @@ function chosenOpt(date, k){ const m = mealBy(k); const o = dayRO(date).opt[k] ?
 function itemView(date, k, o, i){ const it = mealBy(k).options[o].items[i]; const sw = effectiveSwap(date, k, o, i); return sw ? Object.assign({}, sw, { orig: it, swapped: true }) : Object.assign({}, it, { orig: it, swapped: false }); }
 function mealProgress(date, k){ const o = chosenOpt(date, k); const items = mealBy(k).options[o].items; const d = dayRO(date); const n = items.filter((_, i) => d.items[itemKey(k, o, i)]).length; return { n, total: items.length, o }; }
 function dayStats(date){ if (!DP()) return { done: 0, total: 0 }; const d = dayRO(date); const ks = mealOrder(date); return { done: ks.filter(k => d.done[k]).length, total: ks.length }; }
+/* totais do dia: calorias e macros dos alimentos do plano, pela tabela do app */
+const fmtInt = n => Math.round(n).toLocaleString("pt-BR");
+function itemNutri(it){
+  if (it.amount == null) return null;
+  const f = (it.foodId && foodById(it.foodId)) || matchFood(it.name); if (!f) return null;
+  const g = !it.unit || it.unit === "g" || it.unit === "ml" ? it.amount : it.unit === "unid" && f.u ? it.amount * f.u[0] : null;
+  return g ? { k: f.k * g / 100, p: f.p * g / 100, c: f.c * g / 100, l: f.l * g / 100 } : null;
+}
+function dayTotals(date){
+  const d = dayRO(date); const plan = { k: 0, p: 0, c: 0, l: 0 }, eaten = { k: 0, p: 0, c: 0, l: 0 }, miss = []; let n = 0, ok = 0;
+  for (const k of mealOrder(date)) { const o = chosenOpt(date, k);
+    mealBy(k).options[o].items.forEach((_, i) => { const it = itemView(date, k, o, i); n++; const x = itemNutri(it); if (!x) { if (!miss.includes(it.name)) miss.push(it.name); return; } ok++;
+      const on = d.done[k] || d.items[itemKey(k, o, i)]; for (const m of "kpcl") { plan[m] += x[m]; if (on) eaten[m] += x[m]; } }); }
+  return { plan, eaten, n, ok, miss };
+}
+function macroBlock(date){
+  const t = dayTotals(date); if (!t.ok) return "";
+  const row = (lbl, m) => { const e = t.eaten[m], p = t.plan[m]; const pct = p ? Math.min(100, e / p * 100) : 0;
+    return `<div class="mrow"><span class="label">${lbl}</span><span class="mbar" aria-hidden="true"><i style="width:${pct.toFixed(0)}%"></i></span><span class="num small"><b>${fmtInt(e)}</b> / ${fmtInt(p)} g</span></div>`; };
+  return `<div class="macros"><div class="spread"><span class="label">Calorias</span><span class="num small"><b>${fmtInt(t.eaten.k)}</b> de ${fmtInt(t.plan.k)} kcal</span></div>
+    <div class="mrows">${row("Proteína", "p")}${row("Carboidrato", "c")}${row("Gordura", "l")}</div></div>`;
+}
+function planTotalsCard(){
+  const t = dayTotals(todayStr()); if (!t.ok) return "";
+  const w = S.weight || null; const kc = t.plan.k || 1;
+  const cell = (lbl, m, kcalPer) => `<div><small>${lbl}</small><b class="num">${fmtInt(t.plan[m])} g</b>${w ? `<small class="num">${num1(t.plan[m] / w)} g/kg</small>` : ""}<small class="num">${Math.round(t.plan[m] * kcalPer / kc * 100)}% das kcal</small></div>`;
+  return `<section class="card stack"><div class="spread"><h3>Seu plano por dia</h3><span class="small muted">hoje</span></div>
+    <p class="kbig num">${fmtInt(t.plan.k)}<small> kcal</small></p>
+    <div class="mgrid">${cell("Proteína", "p", 4)}${cell("Carboidrato", "c", 4)}${cell("Gordura", "l", 9)}</div>
+    <label class="f">Seu peso (kg), para ver gramas por quilo<input class="input num" data-weight inputmode="decimal" placeholder="ex.: 68,5" value="${w ? String(w).replace(".", ",") : ""}"></label>
+    <p class="small muted">Soma da opção escolhida em cada refeição, já com as suas trocas, pela tabela TACO. Calculado com ${t.ok} de ${t.n} alimentos${t.miss.length ? `. Ficaram de fora, por não terem peso ou não estarem na tabela: ${esc(t.miss.join(", "))}` : ""}. É uma estimativa: a referência é sempre o plano da Bruna.</p>
+  </section>`;
+}
 function nextMeal(date){ const d = dayRO(date); return mealOrder(date).find(k => !d.done[k]) || null; }
 const fmtAmt = (a, u) => (u === "unid" ? String(a).replace(".", ",") + (a === 1 ? " unid." : " unid.") : String(a).replace(".", ",") + " " + (u || "g"));
 const houseLabel = h => { const n = parseFloat(String(h).replace(",", ".")); return String(h).replace(/\((es|s)\)/g, (m, x) => (n > 1 ? x : "")).replace(/(\d)\.(\d)/, "$1,$2"); };
@@ -682,6 +727,7 @@ function viewDieta(){
         <img class="dc-mark" src="mark.png" alt="" width="40" height="36">
       </div>
       ${weekDots()}
+      ${macroBlock(date)}
       ${waterBlock(date)}
     </section>
     ${UI.dietReorder ? "" : `<div class="spread sec"><h2>Refeições</h2><button class="btn sm ghost" data-act="diet-reorder">Reorganizar</button></div>`}
@@ -924,7 +970,7 @@ function viewPlano(){
   const goals = plan && plan.goals.length ? `<section class="card stack"><h3>Metas até a próxima consulta</h3><ul class="goals">${plan.goals.map(g => `<li>${esc(g)}</li>`).join("")}</ul></section>` : "";
   const guide = plan && plan.guidance ? `<section class="card stack"><h3>Orientações</h3><p class="small" style="white-space:pre-line">${linkify(plan.guidance)}</p></section>` : "";
   return header("Plano", plan ? (plan.title || "Plano alimentar") : "Plano alimentar") + `<main>
-    ${goals}${guide}
+    ${plan ? planTotalsCard() : ""}${goals}${guide}
     <section class="card stack"><h3>Arquivos</h3>
       <p class="small muted">${plan ? "Plano: " + esc(D().planFile || "") : "Nenhum plano importado"}${D() && D().convFile ? "<br>Tabela de substituições: " + esc(D().convFile) : ""}</p>
       <button class="btn block" data-act="diet-import">Importar plano novo (PDF)</button>
@@ -977,6 +1023,7 @@ document.addEventListener("change", ev => {
   const el = ev.target;
   if (el.id === "dietFile" && el.files.length) handleDietFiles([...el.files]);
   if (el.id === "backupFile" && el.files[0]) restoreBackup(el.files[0]);
+  if (el.dataset.weight != null) { const w = numParse(el.value); S.weight = w > 20 && w < 400 ? w : null; persist(); UI.keepScroll = true; render(); return; }
   if (el.dataset.sw === "today" && UI.swap) { UI.swap.onlyToday = el.checked; return; }
   if (el.dataset.conv === "id") { UI.convState.id = el.value; UI.convState.basis = null; UI.keepScroll = true; render(); return; }
   if (el.dataset.conv === "g") { const g = numParse(el.value); if (g > 0) { UI.convState.g = g; UI.keepScroll = true; render(); } return; }
