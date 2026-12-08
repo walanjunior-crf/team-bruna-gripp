@@ -504,7 +504,7 @@ window.SV_FOODS = {"source":"TACO 4ª edição (NEPA/Unicamp), valores por 100 g
    ============================================================ */
 (function(){
 "use strict";
-const APP_VERSION = "1.1.0";
+const APP_VERSION = "1.1.1";
 const DOW_SHORT = ["Dom","Seg","Ter","Qua","Qui","Sex","Sáb"];
 const DOW_LONG = ["domingo","segunda","terça","quarta","quinta","sexta","sábado"];
 const MESES = ["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
@@ -605,14 +605,16 @@ function dayTotals(date){
       const on = d.done[k] || d.items[itemKey(k, o, i)]; for (const m of "kpcl") { plan[m] += x[m]; if (on) eaten[m] += x[m]; } }); }
   return { plan, eaten, n, ok, miss };
 }
-function macroBlock(date){
+function macroBlock(date){ try { return macroBlockInner(date); } catch(e){ console.error(e); return `<p class="small muted">Não consegui somar as calorias do dia (${esc(e.message || e)})</p>`; } }
+function macroBlockInner(date){
   const t = dayTotals(date); if (!t.ok) return "";
   const row = (lbl, m) => { const e = t.eaten[m], p = t.plan[m]; const pct = p ? Math.min(100, e / p * 100) : 0;
     return `<div class="mrow"><span class="label">${lbl}</span><span class="mbar" aria-hidden="true"><i style="width:${pct.toFixed(0)}%"></i></span><span class="num small"><b>${fmtInt(e)}</b> / ${fmtInt(p)} g</span></div>`; };
   return `<div class="macros"><div class="spread"><span class="label">Calorias</span><span class="num small"><b>${fmtInt(t.eaten.k)}</b> de ${fmtInt(t.plan.k)} kcal</span></div>
     <div class="mrows">${row("Proteína", "p")}${row("Carboidrato", "c")}${row("Gordura", "l")}</div></div>`;
 }
-function planTotalsCard(){
+function planTotalsCard(){ try { return planTotalsInner(); } catch(e){ console.error(e); return `<p class="small muted">Não consegui somar o plano (${esc(e.message || e)})</p>`; } }
+function planTotalsInner(){
   const t = dayTotals(todayStr()); if (!t.ok) return "";
   const w = S.weight || null; const kc = t.plan.k || 1;
   const cell = (lbl, m, kcalPer) => `<div><small>${lbl}</small><b class="num">${fmtInt(t.plan[m])} g</b>${w ? `<small class="num">${num1(t.plan[m] / w)} g/kg</small>` : ""}<small class="num">${Math.round(t.plan[m] * kcalPer / kc * 100)}% das kcal</small></div>`;
@@ -990,6 +992,18 @@ function renderTabs(){
   nav.innerHTML = `<div class="in">${tabs.map(([k,l]) => `<button class="tab" data-act="tab" data-tab="${k}" ${UI.tab===k?'aria-current="page"':''}>${ICONS[k]}<span>${l}</span></button>`).join("")}</div>`;
 }
 function render(){
+  try { renderView(); }
+  catch(e){
+    console.error(e);
+    $("#app").innerHTML = `<main class="welcome"><div class="brand"><img src="mark.png" alt="" width="64" height="58"><span class="wordmark">Team Bruna Gripp<small>Nutri</small></span></div>
+      <h1 class="display">Algo deu errado ao abrir esta tela</h1>
+      <p class="lead">Seus dados continuam salvos neste aparelho. Mande um print desta tela para quem te passou o app.</p>
+      <div class="stack" style="gap:8px"><button class="btn primary block" data-act="tab" data-tab="hoje">Tentar de novo</button><button class="btn block" data-act="backup">Salvar backup</button></div>
+      <p class="small muted" style="white-space:pre-wrap;overflow-wrap:anywhere">${esc("v" + APP_VERSION + " · " + ((e && (e.stack || e.message)) || e)).slice(0, 600)}</p></main>`;
+    $("#tabs").hidden = true;
+  }
+}
+function renderView(){
   const sy = window.scrollY; let html;
   if (UI.view === "swap" && DP()) html = viewSwap();
   else if (UI.view === "food" && UI.foodEdit) html = viewFoodEdit();
@@ -1032,9 +1046,10 @@ document.addEventListener("submit", ev => { if (ev.target.id === "foodForm") { e
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden" && S) local.set("state", S); });
 
 async function boot(){
-  S = Object.assign(blankState(), (await local.get("state")) || {});
-  render();
   if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+  let saved = null; try { saved = await local.get("state"); } catch(e){ console.error(e); }
+  S = Object.assign(blankState(), (saved && typeof saved === "object") ? saved : {});
+  render();
 }
 window.TBG = { get state(){ return S; }, render };
 boot();
