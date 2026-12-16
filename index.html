@@ -244,6 +244,16 @@ details>div{padding-top:8px}
 .mgrid>div{background:var(--raise);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:2px;min-width:0}
 .mgrid b{font-family:var(--f-display);font-weight:500;font-size:1.375rem;line-height:1.2}
 .mgrid small{font-size:.75rem;color:var(--muted);line-height:1.3}
+.seg.basis.b3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.guide{display:flex;align-items:center;gap:16px;text-align:left;width:100%;cursor:pointer;color:var(--ink)}
+.guide .grow{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.guide>svg{color:var(--muted)}
+.gicon{width:48px;height:48px;border-radius:12px;background:var(--moment);color:var(--accent);display:grid;place-items:center;flex:none}
+.gmeta{font-size:.75rem}
+.gtitle{font-size:1.5rem}
+.gpages{display:flex;flex-direction:column;gap:12px}
+.gpages canvas{display:block;border-radius:8px;box-shadow:0 1px 3px rgba(60,30,40,.12);background:#fff}
+.ver{cursor:default;-webkit-user-select:none;user-select:none}
 .goals{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:4px}
 
 /* abas */
@@ -504,7 +514,7 @@ window.SV_FOODS = {"source":"TACO 4ª edição (NEPA/Unicamp), valores por 100 g
    ============================================================ */
 (function(){
 "use strict";
-const APP_VERSION = "1.1.1";
+const APP_VERSION = "1.2.0";
 const DOW_SHORT = ["Dom","Seg","Ter","Qua","Qui","Sex","Sáb"];
 const DOW_LONG = ["domingo","segunda","terça","quarta","quinta","sexta","sábado"];
 const MESES = ["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
@@ -550,6 +560,8 @@ const ICO = (d, w = 18) => `<svg viewBox="0 0 24 24" width="${w}" height="${w}" 
 const ICONS = {
   hoje: ICO('<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M9 15l2 2 4-4"/>', 24),
   trocas: ICO('<path d="M7 7h12l-3-3M17 17H5l3 3"/>', 24),
+  guias: ICO('<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5z"/><path d="M20 5.5A1.5 1.5 0 0 0 18.5 4H13v16h5.5a1.5 1.5 0 0 0 1.5-1.5z"/>', 24),
+  share: ICO('<path d="M12 15V3.5M8 7.5l4-4 4 4"/><path d="M6 11.5v8.5h12v-8.5"/>', 22),
   plano: ICO('<path d="M6 3.5h7l4 4V20a.5.5 0 0 1-.5.5h-10A.5.5 0 0 1 6 20z"/><path d="M12 3.5V8h4M8.5 12h6M8.5 15.5h6"/>', 24),
   back: ICO('<path d="M15 5l-7 7 7 7"/>', 24),
   ext: ICO('<path d="M7 17 17 7M8 7h9v9"/>', 14),
@@ -569,6 +581,10 @@ const PDFJS = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
 function loadScript(src){ return new Promise((res, rej) => { if ([...document.scripts].some(s => s.src === src && s.dataset.ok)) return res(); const s = document.createElement("script"); s.src = src; s.onload = () => { s.dataset.ok = "1"; res(); }; s.onerror = () => rej(new Error("não consegui carregar o leitor de PDF. Confira a internet e tente de novo.")); document.head.appendChild(s); }); }
 async function getPdfjs(){ if (!window.pdfjsLib) await loadScript(PDFJS + "pdf.min.js"); if (!window.pdfjsWorker) await loadScript(PDFJS + "pdf.worker.min.js"); return window.pdfjsLib; }
 const D = () => S.diet || null;
+/* guias da nutri: PDFs em guias/, abertos dentro do app */
+const GUIDES = [
+  { id: "conversao", title: "Tabela de conversão", desc: "Substituições de proteínas, carboidratos, frutas e gorduras, nas quantidades certas", file: "guias/tabela-de-conversao.pdf", pages: 7 }
+];
 const DP = () => (S.diet && S.diet.plan) || null;
 const mealKey = m => norm(m.name);
 const dietDate = () => UI.dietDate || todayStr();
@@ -591,6 +607,7 @@ function itemView(date, k, o, i){ const it = mealBy(k).options[o].items[i]; cons
 function mealProgress(date, k){ const o = chosenOpt(date, k); const items = mealBy(k).options[o].items; const d = dayRO(date); const n = items.filter((_, i) => d.items[itemKey(k, o, i)]).length; return { n, total: items.length, o }; }
 function dayStats(date){ if (!DP()) return { done: 0, total: 0 }; const d = dayRO(date); const ks = mealOrder(date); return { done: ks.filter(k => d.done[k]).length, total: ks.length }; }
 /* totais do dia: calorias e macros dos alimentos do plano, pela tabela do app */
+const NUM = () => !!(S && S.showNumbers);   /* calorias e macros à vista: desligado por padrão, liga em Plano › Versão (5 toques) */
 const fmtInt = n => Math.round(n).toLocaleString("pt-BR");
 function itemNutri(it){
   if (it.amount == null) return null;
@@ -607,6 +624,7 @@ function dayTotals(date){
 }
 function macroBlock(date){ try { return macroBlockInner(date); } catch(e){ console.error(e); return `<p class="small muted">Não consegui somar as calorias do dia (${esc(e.message || e)})</p>`; } }
 function macroBlockInner(date){
+  if (!NUM()) return "";
   const t = dayTotals(date); if (!t.ok) return "";
   const row = (lbl, m) => { const e = t.eaten[m], p = t.plan[m]; const pct = p ? Math.min(100, e / p * 100) : 0;
     return `<div class="mrow"><span class="label">${lbl}</span><span class="mbar" aria-hidden="true"><i style="width:${pct.toFixed(0)}%"></i></span><span class="num small"><b>${fmtInt(e)}</b> / ${fmtInt(p)} g</span></div>`; };
@@ -615,6 +633,7 @@ function macroBlockInner(date){
 }
 function planTotalsCard(){ try { return planTotalsInner(); } catch(e){ console.error(e); return `<p class="small muted">Não consegui somar o plano (${esc(e.message || e)})</p>`; } }
 function planTotalsInner(){
+  if (!NUM()) return "";
   const t = dayTotals(todayStr()); if (!t.ok) return "";
   const w = S.weight || null; const kc = t.plan.k || 1;
   const cell = (lbl, m, kcalPer) => `<div><small>${lbl}</small><b class="num">${fmtInt(t.plan[m])} g</b>${w ? `<small class="num">${num1(t.plan[m] / w)} g/kg</small>` : ""}<small class="num">${Math.round(t.plan[m] * kcalPer / kc * 100)}% das kcal</small></div>`;
@@ -798,19 +817,20 @@ function equivRows(src, grams, basis, mode){
   return rows.map(({ f, r }) => {
     const def = defGroups.includes(f.g) || (f.custom && groupBasis(f.g) === basis);
     const tag = mode === "swap" ? "button" : "div";
-    const delta = r.d === 0 ? "mesmas calorias" : (r.d > 0 ? "+" : "−") + Math.abs(r.d) + " kcal";
+    const delta = !NUM() ? "" : r.d === 0 ? "mesmas calorias" : (r.d > 0 ? "+" : "−") + Math.abs(r.d) + " kcal";
+    const sub = [delta, def ? "" : groupLabel(f.g).toLowerCase()].filter(Boolean).join(" · ");
     return `<${tag} class="eqrow${mode === "swap" ? "" : " static"}" ${mode === "swap" ? `data-act="swap-apply" data-id="${esc(f.id)}" data-g="${r.g}"` : ""} data-def="${def ? 1 : 0}" data-search="${esc(norm(f.n + " " + (f.a || []).join(" ")))}" ${def ? "" : "hidden"}>
-      <span class="grow"><span class="eqn">${esc(f.n)} ${srcTag(f)}</span><small class="${r.d > 0 ? "up-k" : r.d < 0 ? "down-k" : "muted"}">${esc(delta)}${def ? "" : " · " + esc(groupLabel(f.g).toLowerCase())}</small></span>
+      <span class="grow"><span class="eqn">${esc(f.n)} ${srcTag(f)}</span>${sub ? `<small class="${delta && r.d > 0 ? "up-k" : delta && r.d < 0 ? "down-k" : "muted"}">${esc(sub)}</small>` : ""}</span>
       <span class="num eqv">${esc(fmtAmt(r.g, unitOf(f)))}${unitHint(f, r.g) ? `<small>${esc(unitHint(f, r.g))}</small>` : ""}</span></${tag}>`;
   }).join("");
 }
-function basisChips(cur, def){ return `<div class="seg basis" role="group" aria-label="Igualar por">${["p", "c", "l", "k"].map(b => `<button data-act="basis" data-b="${b}" aria-pressed="${b === cur}">${({ p: "Proteína", c: "Carbo", l: "Gordura", k: "Calorias" })[b]}</button>`).join("")}</div>`; }
+function basisChips(cur, def){ if (!NUM() && cur === "k" && def !== "k") cur = def; return `<div class="seg basis${NUM() ? "" : " b3"}" role="group" aria-label="Igualar por">${(NUM() ? ["p", "c", "l", "k"] : ["p", "c", "l"]).map(b => `<button data-act="basis" data-b="${b}" aria-pressed="${b === cur}">${({ p: "Proteína", c: "Carbo", l: "Gordura", k: "Calorias" })[b]}</button>`).join("")}</div>`; }
 function equivSection(src, grams, basis, mode){
   const def = groupBasis(src.g);
   const need = basis === "k" ? Math.round(src.k * grams / 100) + " kcal" : num1(src[basis] * grams / 100) + " g de " + BASIS_LABEL[basis];
   return `<section class="card stack"><div class="spread"><h3>${mode === "swap" ? "Trocar por" : "Equivale a"}</h3></div>
     <div class="stack" style="gap:6px"><span class="label">Igualar por</span>${basisChips(basis, def)}</div>
-    <p class="small muted">Mesma quantidade de ${esc(BASIS_LABEL[basis])}: <b class="num">${esc(need)}</b>.${basis !== def ? ` O padrão para ${esc(groupLabel(src.g).toLowerCase())} é ${esc(BASIS_LABEL[def])}.` : ""} Abaixo de cada alimento, a diferença de calorias.</p>
+    <p class="small muted">${NUM() ? `Mesma quantidade de ${esc(BASIS_LABEL[basis])}: <b class="num">${esc(need)}</b>.${basis !== def ? ` O padrão para ${esc(groupLabel(src.g).toLowerCase())} é ${esc(BASIS_LABEL[def])}.` : ""} Abaixo de cada alimento, a diferença de calorias.` : basis === "k" ? "Quantidades equivalentes pela tabela do app." : `Mesma quantidade de ${esc(BASIS_LABEL[basis])}.`}</p>
     <input class="input" id="swapq" type="search" placeholder="Buscar alimento" autocomplete="off" aria-label="Buscar alimento">
     <div class="eqlist">${equivRows(src, grams, basis, mode)}</div>
     <p class="small muted">Não achou? <button class="btn sm ghost" data-act="food-new" data-name="">Cadastrar alimento</button></p></section>`;
@@ -823,7 +843,7 @@ function viewSwap(){
   const basis = sw.basis || (src ? groupBasis(src.g) : "k");
   const subs = (orig.subs || []).map(s => `<button class="eqrow" data-act="swap-apply-raw" data-name="${esc(s.name)}" data-qty="${esc(s.qty)}"><span class="grow"><span class="eqn">${esc(s.name)}</span></span><span class="num eqv">${esc(qtyLabel(s))}${s.house && s.amount != null ? `<small>${esc(fmtAmt(s.amount, s.unit))}</small>` : ""}</span></button>`).join("");
   const srcCard = src && grams != null
-    ? `<div class="stack" style="gap:2px"><span class="small">Calculado como <b>${esc(src.n)}</b> ${srcTag(src)}</span><span class="small muted num">${esc(macroLine(src, grams))}</span></div>
+    ? `<div class="stack" style="gap:2px"><span class="small">Calculado como <b>${esc(src.n)}</b> ${srcTag(src)}</span>${NUM() ? `<span class="small muted num">${esc(macroLine(src, grams))}</span>` : ""}</div>
        <button class="btn sm ghost" data-act="food-edit" data-id="${esc(src.id)}" style="align-self:flex-start">${src.custom ? "Editar valores" : "Ajustar valores pela embalagem"}</button>`
     : `<p class="hint warn-b">${src ? "A porção do plano não está em gramas, então não dá para calcular." : `Não encontrei “${esc(orig.name)}” na tabela do app. Cadastre os valores da embalagem uma vez e o app passa a converter.`}</p>
        ${src ? "" : `<button class="btn sm" data-act="food-new" data-name="${esc(orig.name)}">Cadastrar este alimento</button>`}`;
@@ -850,14 +870,14 @@ function viewConv(){
       <figure class="plate"><span class="dish"><b class="num">${esc(fmtAmt(st.g, unitOf(src)))}</b></span><figcaption>${esc(src.n)}</figcaption></figure>
       <span class="eq" aria-hidden="true">=</span>
       <figure class="plate"><span class="dish alt"><b class="num">${esc(fmtAmt(top.r.g, unitOf(top.f)))}</b></span><figcaption>${esc(top.f.n)}</figcaption></figure>
-      <p class="small plates-note">Mesma quantidade de ${esc(BASIS_LABEL[basis])}${top.r.d ? ` · ${top.r.d > 0 ? "+" : "−"}${Math.abs(top.r.d)} kcal` : " · mesmas calorias"}</p>
+      <p class="small plates-note">${!NUM() ? (basis === "k" ? "Troca equivalente" : `Mesma quantidade de ${esc(BASIS_LABEL[basis])}`) : `Mesma quantidade de ${esc(BASIS_LABEL[basis])}${top.r.d ? ` · ${top.r.d > 0 ? "+" : "−"}${Math.abs(top.r.d)} kcal` : " · mesmas calorias"}`}</p>
     </section>` : "";
   return header("Trocas", "Tabela de equivalência") + `
   <main>
     <section class="card stack">
       <label class="f" for="convFood">Alimento<select id="convFood" data-conv="id">${opts}</select></label>
       <label class="f" for="convG">Quantidade (g ou ml)<input class="input num" id="convG" data-conv="g" inputmode="decimal" value="${esc(String(st.g).replace(".", ","))}"></label>
-      <p class="small num">${esc(macroLine(src, st.g))}</p>
+      ${NUM() ? `<p class="small num">${esc(macroLine(src, st.g))}</p>` : ""}
       <div class="spread small"><span class="muted">${src.custom ? "Cadastrado por você" : src.src === "rotulo" ? "Média de rótulos" : src.src === "usda" ? "USDA: " + esc(src.ref || "") : "TACO: " + esc(src.taco || "")}</span><button class="btn sm ghost" data-act="food-edit" data-id="${esc(src.id)}">${src.custom ? "Editar" : "Ajustar valores"}</button></div>
     </section>
     ${plates}
@@ -981,15 +1001,49 @@ function viewPlano(){
     <section class="card flat stack small"><h3>Cópia de segurança</h3>
       <p class="muted">Seus dados ficam só neste aparelho. Salve um backup antes de trocar de celular.</p>
       <div class="row"><button class="btn sm" data-act="backup">Salvar backup</button><button class="btn sm" data-act="restore">Restaurar backup</button></div>
-      <p class="muted">Versão ${APP_VERSION}</p>
+      <p class="muted ver" data-act="ver-tap">Versão ${APP_VERSION}</p>
+    </section>
+    ${UI.adv || NUM() ? `<section class="card stack"><h3>Ajustes</h3>
+      <label class="scope"><input type="checkbox" data-numbers ${NUM() ? "checked" : ""}><span>Mostrar calorias e macros<small>Mostra no Hoje o quanto já foi comido do dia, no Plano o total diário e, nas trocas, a diferença de calorias. Fica desligado por padrão.</small></span></label>` : ""}
     </section>
   </main>`;
 }
+function viewGuias(){
+  return header("Guias", "Materiais da Bruna") + `<main>
+    ${GUIDES.map(g => `<button class="card guide" data-act="guide-open" data-id="${esc(g.id)}"><span class="gicon" aria-hidden="true">${ICONS.guias}</span><span class="grow"><h3>${esc(g.title)}</h3><span class="small muted">${esc(g.desc)}</span><span class="small muted num gmeta">PDF · ${g.pages} páginas</span></span>${ICONS.right}</button>`).join("")}
+    <p class="small muted">Depois de aberto uma vez, o guia fica guardado no celular e abre mesmo sem internet.</p>
+  </main>`;
+}
+function viewGuide(){
+  const g = GUIDES.find(x => x.id === UI.guide);
+  return `<div class="top"><div class="row" style="flex-wrap:nowrap;min-width:0"><button class="icon-btn" data-act="guide-close" aria-label="Voltar">${ICONS.back}</button><div style="min-width:0"><span class="label eyebrow">Guias</span><h1 class="gtitle">${esc(g.title)}</h1></div></div><button class="icon-btn" data-act="guide-share" aria-label="Salvar ou compartilhar o PDF">${ICONS.share}</button></div>
+  <main><div class="gpages" id="gpages"><p class="small muted center" style="padding:48px 0">Abrindo o guia…</p></div></main>`;
+}
+const guideDocs = {};
+async function mountGuide(){
+  const g = GUIDES.find(x => x.id === UI.guide); const box = $("#gpages"); if (!g || !box || box.dataset.ok) return; box.dataset.ok = "1";
+  try {
+    const lib = await getPdfjs();
+    const doc = guideDocs[g.id] || (guideDocs[g.id] = await lib.getDocument({ data: new Uint8Array(await (await fetch(g.file)).arrayBuffer()), isEvalSupported: false }).promise);
+    if (UI.guide !== g.id) return;
+    box.innerHTML = ""; const w = box.clientWidth; const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    for (let n = 1; n <= doc.numPages; n++) {
+      const page = await doc.getPage(n); const vp0 = page.getViewport({ scale: 1 }); const vp = page.getViewport({ scale: w * dpr / vp0.width });
+      const c = document.createElement("canvas"); c.width = Math.floor(vp.width); c.height = Math.floor(vp.height); c.style.width = "100%"; c.setAttribute("aria-label", `Página ${n} de ${doc.numPages}`);
+      if (UI.guide !== g.id || !document.body.contains(box)) return; box.appendChild(c);
+      await page.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise;
+    }
+  } catch(e){ console.error(e); box.innerHTML = `<p class="small muted center" style="padding:48px 0">Não consegui abrir o guia. Confira a internet e tente de novo.</p>`; delete box.dataset.ok; }
+}
+async function shareGuide(){
+  const g = GUIDES.find(x => x.id === UI.guide); if (!g) return;
+  try { const blob = await (await fetch(g.file)).blob(); await offerFile(new Blob([blob], { type: "application/pdf" }), g.title + " - Bruna Gripp.pdf"); } catch(e){ toast("Não consegui baixar o PDF"); }
+}
 function renderTabs(){
-  const tabs = [["hoje","Hoje"],["trocas","Trocas"],["plano","Plano"]];
+  const tabs = [["hoje","Hoje"],["trocas","Trocas"]].concat(GUIDES.length ? [["guias","Guias"]] : []).concat([["plano","Plano"]]);
   const nav = $("#tabs");
   nav.hidden = !!UI.view || !DP();
-  nav.innerHTML = `<div class="in">${tabs.map(([k,l]) => `<button class="tab" data-act="tab" data-tab="${k}" ${UI.tab===k?'aria-current="page"':''}>${ICONS[k]}<span>${l}</span></button>`).join("")}</div>`;
+  nav.innerHTML = `<div class="in" style="grid-template-columns:repeat(${tabs.length},1fr)">${tabs.map(([k,l]) => `<button class="tab" data-act="tab" data-tab="${k}" ${UI.tab===k?'aria-current="page"':''}>${ICONS[k]}<span>${l}</span></button>`).join("")}</div>`;
 }
 function render(){
   try { renderView(); }
@@ -1005,12 +1059,14 @@ function render(){
 }
 function renderView(){
   const sy = window.scrollY; let html;
-  if (UI.view === "swap" && DP()) html = viewSwap();
+  if (UI.view === "guide" && UI.guide) html = viewGuide();
+  else if (UI.view === "swap" && DP()) html = viewSwap();
   else if (UI.view === "food" && UI.foodEdit) html = viewFoodEdit();
   else if (!DP()) { UI.view = null; html = viewDieta(); }
-  else { UI.view = null; html = UI.tab === "trocas" ? viewConv() : UI.tab === "plano" ? viewPlano() : viewDieta(); }
+  else { UI.view = null; html = UI.tab === "trocas" ? viewConv() : UI.tab === "guias" ? viewGuias() : UI.tab === "plano" ? viewPlano() : viewDieta(); }
   $("#app").innerHTML = html;
   renderTabs();
+  if (UI.view === "guide") mountGuide();
   if (UI.keepScroll) window.scrollTo(0, sy); UI.keepScroll = false;
 }
 function go(fn){ fn(); render(); window.scrollTo(0, 0); }
@@ -1027,6 +1083,11 @@ document.addEventListener("click", async ev => {
     case "tab": go(() => { UI.tab = b.dataset.tab; UI.view = null; UI.dietReorder = false; if (b.dataset.tab !== "hoje") UI.dietDate = null; }); break;
     case "backup": { const data = JSON.stringify({ app: "team-bruna-gripp", version: APP_VERSION, exportedAt: new Date().toISOString(), state: S }); await offerFile(new Blob([data], { type: "application/json" }), `team-bruna-gripp-backup-${todayStr()}.json`); break; }
     case "restore": $("#backupFile").value = ""; $("#backupFile").click(); break;
+    case "guide-open": UI.guideReturnY = window.scrollY; UI.guide = b.dataset.id; UI.view = "guide"; render(); window.scrollTo(0, 0); break;
+    case "guide-close": UI.view = null; UI.guide = null; render(); window.scrollTo(0, UI.guideReturnY || 0); break;
+    case "guide-share": shareGuide(); break;
+    case "ver-tap": { const now = Date.now(); UI.verTaps = (UI.verTaps || []).filter(x => now - x < 3000).concat(now);
+      if (UI.verTaps.length >= 5 && !UI.adv) { UI.adv = true; UI.keepScroll = true; render(); toast("Ajustes liberados"); } break; }
   }
 });
 document.addEventListener("input", ev => {
@@ -1037,6 +1098,7 @@ document.addEventListener("change", ev => {
   const el = ev.target;
   if (el.id === "dietFile" && el.files.length) handleDietFiles([...el.files]);
   if (el.id === "backupFile" && el.files[0]) restoreBackup(el.files[0]);
+  if (el.dataset.numbers != null) { S.showNumbers = el.checked; persist(); UI.keepScroll = true; render(); toast(el.checked ? "Calorias e macros à vista" : "Calorias e macros escondidos"); return; }
   if (el.dataset.weight != null) { const w = numParse(el.value); S.weight = w > 20 && w < 400 ? w : null; persist(); UI.keepScroll = true; render(); return; }
   if (el.dataset.sw === "today" && UI.swap) { UI.swap.onlyToday = el.checked; return; }
   if (el.dataset.conv === "id") { UI.convState.id = el.value; UI.convState.basis = null; UI.keepScroll = true; render(); return; }
